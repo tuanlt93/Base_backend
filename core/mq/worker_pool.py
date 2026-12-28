@@ -6,9 +6,10 @@ from typing import Callable, Awaitable
 
 
 class WorkerPool(metaclass=Singleton):
-    def __init__(self, size=5):
+    def __init__(self, size: int = 5, max_queue: int = 1000):
         self.size = size
-        self.queue: asyncio.Queue = asyncio.Queue()
+        # Đầy hàng đợi thì push() phải chờ, tránh tràn RAM khi quá tải
+        self.queue: asyncio.Queue = asyncio.Queue(maxsize=max_queue)
         self.workers = []
 
     # ----------------------------------------------------------------------

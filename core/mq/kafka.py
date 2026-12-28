@@ -1,48 +1,41 @@
-# mq/kafka_mq.py
-from aiokafka import AIOKafkaProducer, AIOKafkaConsumer
-from utils.pattern import Singleton
+from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
+
 from utils.logger import Logger
-from typing import Callable, Awaitable
+from .base_mq import BaseMQ, MessageHandler
 
 
-class KafkaMQ(metaclass=Singleton):
-    def __init__(self, servers="localhost:9092", group_id="my-group"):
-        self.servers = servers
-        self.group_id = group_id
+class KafkaMQ(BaseMQ):
+    """Cần cài thêm: pip install aiokafka"""
 
-        self.producer: AIOKafkaProducer | None = None
-        self.consumer: AIOKafkaConsumer | None = None
+    def __init__(self, servers: str = "localhost:9092", group_id: str = "my-group") -> None:
+        self.__servers = servers
+        self.__group_id = group_id
+        self.__producer: AIOKafkaProducer | None = None
 
-    # ----------------------------------------------------------------------
-    async def connect_producer(self):
-        self.producer = AIOKafkaProducer(bootstrap_servers=self.servers)
-        await self.producer.start()
+    async def connect(self) -> None:
+        self.__producer = AIOKafkaProducer(bootstrap_servers=self.__servers)
+        await self.__producer.start()
         Logger().info("Kafka producer connected")
 
-    async def connect_consumer(self, topics: list[str]):
-        self.consumer = AIOKafkaConsumer(
-            *topics,
-            bootstrap_servers=self.servers,
-            group_id=self.group_id,
-            enable_auto_commit=True
+    async def disconnect(self) -> None:
+        if self.__producer:
+            await self.__producer.stop()
+            self.__producer = None
+
+    async def publish(self, topic: str, message: str) -> None:
+        await self.__producer.send_and_wait(topic, message.encode())
+
+    async def subscribe(self, topic: str, callback: MessageHandler) -> None:
+        consumer = AIOKafkaConsumer(
+            topic,
+            bootstrap_servers=self.__servers,
+            group_id=self.__group_id,
+            enable_auto_commit=True,
         )
-        await self.consumer.start()
-        Logger().info(f"Kafka consumer subscribed to {topics}")
-
-    # ----------------------------------------------------------------------
-    async def disconnect(self):
-        if self.producer:
-            await self.producer.stop()
-        if self.consumer:
-            await self.consumer.stop()
-        Logger().info("KafkaMQ disconnected")
-
-    # ----------------------------------------------------------------------
-    async def publish(self, topic: str, message: str):
-        await self.producer.send_and_wait(topic, message.encode())
-
-    # ----------------------------------------------------------------------
-    async def subscribe(self, callback: Callable[[str], Awaitable[None]]):
-        async for msg in self.consumer:
-            data = msg.value.decode()
-            await callback(data)
+        await consumer.start()
+        Logger().info(f"Kafka consumer subscribed to {topic}")
+        try:
+            async for msg in consumer:
+                await callback(msg.value.decode())
+        finally:
+            await consumer.stop()

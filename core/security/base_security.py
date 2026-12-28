@@ -1,21 +1,26 @@
 from abc import abstractmethod
-from ..safecore.base_metaclass import SingletonABCMeta
 
-class BaseSecurity(metaclass = SingletonABCMeta):
-    @abstractmethod
-    def hash_password(password: str) -> str: ...
+from utils.pattern import SingletonABCMeta
 
-    @abstractmethod
-    def verify_password(password: str, hashed: str) -> bool: ...
+
+class BaseSecurity(metaclass=SingletonABCMeta):
 
     @abstractmethod
-    def create_access_token(subject: str):
-        pass
+    async def hash_password(self, password: str) -> str: ...
 
     @abstractmethod
-    def create_refresh_token(subject: str):
-        pass
+    async def verify_password(self, password: str, hashed: str) -> bool: ...
 
     @abstractmethod
-    def decode_token(token: str):
-        pass
+    def create_access_token(self, subject: str) -> str: ...
+
+    @abstractmethod
+    def create_refresh_token(self, subject: str) -> str: ...
+
+    @abstractmethod
+    def decode_access_token(self, token: str) -> str:
+        """Trả về subject, raise UnauthorizedError nếu token không hợp lệ."""
+
+    @abstractmethod
+    def decode_refresh_token(self, token: str) -> str:
+        """Trả về subject, raise UnauthorizedError nếu token không hợp lệ."""

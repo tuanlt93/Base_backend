@@ -1,29 +1,20 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr
+
+from schemas.role import RoleId
+
 
 class UserCreate(BaseModel):
-    """
-    email: EmailStr,
-    full_name: str | None,
-    password: str,
-    role_id: int,
-    """
     email: EmailStr
     full_name: str | None
     password: str
-    role_id: int
+    role_id: RoleId
+
 
 class UserOut(BaseModel):
-    """
-    id: int,
-    email: EmailStr,
-    full_name: str | None,
-    role_id: int,
-    """
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     email: EmailStr
     full_name: str | None
     is_active: bool
     role_id: int
-
-    class Config:
-        from_attributes = True

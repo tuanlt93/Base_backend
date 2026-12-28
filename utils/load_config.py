@@ -58,7 +58,7 @@ class ConfigManager:
     def load_yaml(path: str = "config.yaml") -> dict:
         full_path = ConfigManager.resource_path(path)
         if os.path.exists(full_path):
-            with open(full_path, 'r') as file:
+            with open(full_path, 'r', encoding='utf-8') as file:
                 config = yaml.safe_load(file)
             return config
         else:
@@ -117,12 +117,3 @@ class ConfigManager:
         datas.update(update_data)
         ConfigManager.save_json(path, datas)
         return datas
-
-            
-
-
-# env = load_env()
-
-# SECRET_KEY = env.get("SECRET_KEY")
-
-# print("SECRET_KEY =", SECRET_KEY)

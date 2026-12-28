@@ -1,35 +1,33 @@
-# mq/mqtt_mq.py
-from asyncio_mqtt import Client, MqttError
-from utils.pattern import Singleton
+from asyncio_mqtt import Client
+
 from utils.logger import Logger
-from typing import Callable, Awaitable
+from .base_mq import BaseMQ, MessageHandler
 
 
-class MQTTMQ(metaclass=Singleton):
-    def __init__(self, host="localhost"):
-        self.host = host
-        self.client: Client | None = None
+class MQTTMQ(BaseMQ):
+    """Cần cài thêm: pip install asyncio-mqtt"""
 
-    # ----------------------------------------------------------------------
-    async def connect(self):
-        self.client = Client(self.host)
-        await self.client.connect()
+    def __init__(self, host: str = "localhost") -> None:
+        self.__host = host
+        self.__client: Client | None = None
+
+    async def connect(self) -> None:
+        self.__client = Client(self.__host)
+        await self.__client.connect()
         Logger().info("MQTT connected")
 
-    async def disconnect(self):
-        if self.client:
-            await self.client.disconnect()
-            Logger().info("MQTT disconnected")
+    async def disconnect(self) -> None:
+        if self.__client:
+            await self.__client.disconnect()
+            self.__client = None
 
-    # ----------------------------------------------------------------------
-    async def publish(self, topic: str, message: str):
-        await self.client.publish(topic, message)
+    async def publish(self, topic: str, message: str) -> None:
+        await self.__client.publish(topic, message)
 
-    # ----------------------------------------------------------------------
-    async def subscribe(self, topic: str, callback: Callable[[str], Awaitable[None]]):
-        async with self.client.unfiltered_messages() as messages:
-            await self.client.subscribe(topic)
+    async def subscribe(self, topic: str, callback: MessageHandler) -> None:
+        # Lọc theo topic để nhiều subscriber trên cùng client không nhận nhầm tin
+        async with self.__client.filtered_messages(topic) as messages:
+            await self.__client.subscribe(topic)
             Logger().info(f"MQTT subscribed to {topic}")
-
             async for msg in messages:
                 await callback(msg.payload.decode())

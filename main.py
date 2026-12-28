@@ -1,54 +1,36 @@
-from fastapi import FastAPI
 from contextlib import asynccontextmanager
-from core import db, cache
-from crud.role import create_roles
-from crud.user import create_manufacturer
-import asyncio
-from routers import auth, users
+
+import uvicorn
+from fastapi import FastAPI
+
+from config import CFG_SERVER
+from core import bg_tasks, cache, db
+from core.exceptions import register_exception_handlers
+from routers import api_router
+from services.bootstrap import seed_defaults
 from utils.logger import Logger
 
-async def on_msg(msg: str):
-    print("New message:", msg)
-    await asyncio.sleep(2)  # non-blocking
-    print("New message: -----", msg)
+Logger(log_level="WARNING", to_screen=True, to_file=False)
+
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
-    # Startup database
+async def lifespan(_: FastAPI):
     await db.start_db()
-    
-    # Create roles if not exist
-    await create_roles()
-    
-    # Create default manufacturer user if not exist
-    await create_manufacturer()
-
+    await seed_defaults()
     await cache.connect()
-
-    # bg_tasks = bt(app)
-    # await mq.connect()
-
-    # tasks: dict[str, callable] = {}
-    # tasks["task1"] = mq.subscriber("test_topic", on_msg)
-    # tasks["task2"] = mq.subscriber("test_topic_2", on_msg)
-
-    # bg_tasks.start_tasks(tasks)
+    # Đăng ký consumer chạy nền tại đây, xem mục "Message queue" trong Readme.md
+    try:
+        yield
+    finally:
+        await bg_tasks.stop_tasks()
+        await cache.disconnect()
+        await db.stop_db()
 
 
-
-    yield    # BẮT BUỘC
-
-    print(">>> Shutdown")
-    await db.stop_db()
-    await cache.disconnect()
-    # bg_tasks.stop_tasks()
-
-    # await mq.disconnect()
-
-
-Logger(level='warn', to_screen=True, to_file=False)
 app = FastAPI(lifespan=lifespan)
+register_exception_handlers(app)
+app.include_router(api_router)
 
 
-app.include_router(auth.router, prefix="/auth", tags=["auth"])
-app.include_router(users.router, prefix="/users", tags=["users"])
+if __name__ == "__main__":
+    uvicorn.run("main:app", **CFG_SERVER)

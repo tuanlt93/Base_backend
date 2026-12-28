@@ -2,10 +2,49 @@ from __future__ import annotations
 
 import multiprocessing
 import traceback
+from functools import wraps
 from typing import Callable
 import psutil
 
 from utils.logger import Logger
+
+
+def _run_in_process(func: Callable, args: tuple, kwargs: dict,
+                    core_ids: list[int] | None, name: str) -> None:
+    """Phải là hàm cấp module: Windows pickle target để gửi sang process con."""
+    # Hàm gắn @HeavyWorker.employ được gửi dưới dạng wrapper, lấy lại hàm gốc
+    func = getattr(func, "__heavy_func__", func)
+
+    # Khởi tạo Logger bên trong process con để tránh lỗi pickle (trên Windows/macOS)
+    logger = Logger()
+
+    # Ghim process vào core CPU chỉ định (nếu có)
+    if core_ids:
+        try:
+            p = psutil.Process()
+            p.cpu_affinity(core_ids)
+            logger.info(
+                f"[{name}] PID={p.pid} pinned to CPU cores: {p.cpu_affinity()}"
+            )
+        except (AttributeError, NotImplementedError):
+            logger.warning(
+                f"[{name}] OS hiện tại không hỗ trợ cpu_affinity."
+            )
+        except Exception as e:
+            logger.error(f"[{name}] Không thể set CPU affinity: {e}")
+
+    # Chạy hàm chính và bắt lỗi
+    logger.info(f"Process {name} started")
+    try:
+        func(*args, **kwargs)
+    except Exception as e:
+        logger.error(
+            f"[{name}({args}, {kwargs})] "
+            f"Process died (Message: {e})\n"
+            f"Traceback: {traceback.format_exc()}"
+        )
+    finally:
+        logger.info(f"Process {name} closed")
 
 
 class HeavyWorker:
@@ -21,42 +60,11 @@ class HeavyWorker:
         self.__daemon = daemon
         self.__process: multiprocessing.Process | None = None
 
-    def __run_target(self) -> None:
-        # Khởi tạo Logger bên trong process con để tránh lỗi pickle (trên Windows/macOS)
-        logger = Logger()
-
-        # Ghim process vào core CPU chỉ định (nếu có)
-        if self.__core_ids:
-            try:
-                p = psutil.Process()
-                p.cpu_affinity(self.__core_ids)
-                logger.info(
-                    f"[{self.__name}] PID={p.pid} pinned to CPU cores: {p.cpu_affinity()}"
-                )
-            except (AttributeError, NotImplementedError):
-                logger.warning(
-                    f"[{self.__name}] OS hiện tại không hỗ trợ cpu_affinity."
-                )
-            except Exception as e:
-                logger.error(f"[{self.__name}] Không thể set CPU affinity: {e}")
-
-        # Chạy hàm chính và bắt lỗi
-        logger.info(f"Process {self.__name} started")
-        try:
-            self.__func(*self.__args, **self.__kwargs)
-        except Exception as e:
-            logger.error(
-                f"[{self.__name}({self.__args}, {self.__kwargs})] "
-                f"Process died (Message: {e})\n"
-                f"Traceback: {traceback.format_exc()}"
-            )
-        finally:
-            logger.info(f"Process {self.__name} closed")
-
     def start(self) -> None:
         if self.__process is None or not self.__process.is_alive():
             self.__process = multiprocessing.Process(
-                target=self.__run_target,
+                target=_run_in_process,
+                args=(self.__func, self.__args, self.__kwargs, self.__core_ids, self.__name),
                 name=self.__name,
                 daemon=self.__daemon,
             )
@@ -80,9 +88,10 @@ class HeavyWorker:
     def employ(core_ids: list[int] | None = None, name: str | None = None):
         """Decorator để biến hàm bình thường thành hàm chạy trên core riêng."""
         def decorator(func: Callable):
+            @wraps(func)
             def inner(*args, **kwargs) -> HeavyWorker:
                 worker = HeavyWorker(
-                    func,
+                    inner,
                     args=args,
                     kwargs=kwargs,
                     core_ids=core_ids,
@@ -90,6 +99,7 @@ class HeavyWorker:
                 )
                 worker.start()
                 return worker
+            inner.__heavy_func__ = func
             return inner
         return decorator
 

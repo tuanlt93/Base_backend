@@ -1,65 +1,64 @@
-from config import CFG_REDIS
-from .base_cache import BaseCache
-from utils.logger import Logger
-from redis.asyncio import Redis
 import json
+from typing import Any
+
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+
+from config import CFG_REDIS
+from utils.logger import Logger
+from .base_cache import BaseCache
+
 
 class RedisCache(BaseCache):
+    """
+    Cache chỉ để tăng tốc: Redis lỗi thì ghi log và coi như cache miss,
+    không làm hỏng request. Client tự kết nối lại khi Redis hoạt động trở lại.
+    """
+
     def __init__(self) -> None:
-        self.__host = CFG_REDIS.get('host', "192.168.240.1")
-        self.__port = CFG_REDIS.get('port', 6379)
-        self.__db = CFG_REDIS.get('db', 0)
-        self.__decode = CFG_REDIS.get('decode_responses', True)
-
-        self.__redis: Redis | None = None
-        self.__is_connected = False
-        
-
-    async def connect(self):
-        """Async connect to Redis server."""
-        self.__redis = Redis(
-            host=self.__host,
-            port=self.__port,
-            db=self.__db,
-            decode_responses=self.__decode
+        # Redis() chưa mở kết nối, chỉ kết nối khi chạy lệnh đầu tiên
+        self.__client = Redis(
+            host=CFG_REDIS.get("host") or "127.0.0.1",
+            port=CFG_REDIS.get("port") or 6379,
+            db=CFG_REDIS.get("db") or 0,
+            username=CFG_REDIS.get("user"),
+            password=CFG_REDIS.get("password"),
+            decode_responses=True,
+            socket_connect_timeout=1,
         )
 
+    @property
+    def client(self) -> Redis:
+        """Client dùng chung cho các thành phần khác (MQ, stream)."""
+        return self.__client
+
+    async def connect(self) -> None:
         try:
-            await self.__redis.ping()
-            self.__is_connected = True
+            await self.__client.ping()
             Logger().info("Connected to Redis successfully")
+        except RedisError as e:
+            Logger().error(f"Redis unavailable, running without cache: {e}")
 
-        except ConnectionError as e:
-            self.__is_connected = False
-            Logger().error(f"Failed to connect Redis: {e}")
+    async def disconnect(self) -> None:
+        await self.__client.aclose()
 
-
-    async def disconnect(self):
-        """Close Redis connection properly."""
-        if self.__redis:
-            await self.__redis.close()
-            Logger().info("Redis connection closed")
-
-    async def get_redis(self) -> Redis:
-        return self.__redis
-
-    def get_connection(self) -> bool:
-        return self.__is_connected
-    
-    async def set(self, key: str, value: any):
-        """
-        Args:
-            value: is converting to string
-        """
-        return await self.__redis.set(key, json.dumps(value), ex= 600)
-    
-    async def delete(self, key: str):
-        return await self.__redis.delete(key)
-    
-    async def get(self, key: str) -> any:
-        rs = await self.__redis.get(key)
-        if not rs:
+    async def get(self, key: str) -> Any | None:
+        try:
+            raw = await self.__client.get(key)
+        except RedisError as e:
+            Logger().warning(f"Cache get '{key}' failed: {e}")
             return None
-        return json.loads(rs)
-    
-    
+        return None if raw is None else json.loads(raw)
+
+    async def set(self, key: str, value: Any, ttl: int = 600) -> None:
+        """value phải serialize được sang JSON, ttl tính bằng giây."""
+        try:
+            await self.__client.set(key, json.dumps(value), ex=ttl)
+        except RedisError as e:
+            Logger().warning(f"Cache set '{key}' failed: {e}")
+
+    async def delete(self, key: str) -> None:
+        try:
+            await self.__client.delete(key)
+        except RedisError as e:
+            Logger().warning(f"Cache delete '{key}' failed: {e}")

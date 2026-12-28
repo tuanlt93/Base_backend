@@ -1,26 +1,27 @@
 from abc import abstractmethod
-from ..safecore.base_metaclass import SingletonABCMeta
+from typing import AsyncIterator
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from utils.pattern import SingletonABCMeta
+
 
 class BaseDB(metaclass=SingletonABCMeta):
 
-    @property
-    def Base(self):
-        raise NotImplemented
-
     @abstractmethod
     async def start_db(self) -> None: ...
-    
+
     @abstractmethod
     async def stop_db(self) -> None: ...
 
     @abstractmethod
-    async def get_write_session(self):
-        raise NotImplemented
+    def session(self) -> AsyncSession:
+        """Session dùng ngoài request: `async with db.session() as s: ...`"""
 
     @abstractmethod
-    async def get_read_session(self):
-        raise NotImplemented
-    
+    def get_write_session(self) -> AsyncIterator[AsyncSession]:
+        """FastAPI dependency để ghi."""
+
     @abstractmethod
-    async def get_session(self):
-        raise NotImplemented
+    def get_read_session(self) -> AsyncIterator[AsyncSession]:
+        """FastAPI dependency để đọc."""

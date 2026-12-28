@@ -1,27 +1,68 @@
+import asyncio
+import os
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
+
 import jwt
 from passlib.context import CryptContext
-from utils.time import *
+
+from config import ALGORITHM, CFG_TOKEN, SECRET_KEY
+from core.exceptions import UnauthorizedError
+from utils.time import add_days, add_minutes, now_utc
 from .base_security import BaseSecurity
-from config import CFG_TOKEN, SECRET_KEY, ALGORITHM
+
+_ACCESS = "access"
+_REFRESH = "refresh"
+
 
 class JWTSecurity(BaseSecurity):
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.__pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
+        # bcrypt tốn CPU: chạy ở pool riêng để không chặn event loop, và giới hạn
+        # số luồng để các request khác vẫn còn CPU.
+        self.__executor = ThreadPoolExecutor(
+            max_workers=max(1, (os.cpu_count() or 2) // 2),
+            thread_name_prefix="bcrypt",
+        )
 
-    def hash_password(self, password: str) -> str:
-        return self.__pwd.hash(password)
+    async def hash_password(self, password: str) -> str:
+        return await self.__run(self.__pwd.hash, password)
 
-    def verify_password(self, password: str, hashed: str) -> bool:
-        return self.__pwd.verify(password, hashed)
+    async def verify_password(self, password: str, hashed: str) -> bool:
+        return await self.__run(self.__pwd.verify, password, hashed)
 
     def create_access_token(self, subject: str) -> str:
         expire = add_minutes(now_utc(), CFG_TOKEN["ACCESS_TOKEN_EXPIRE_MINUTES"])
-        return jwt.encode({"sub": subject, "exp": expire}, SECRET_KEY, algorithm=ALGORITHM)
+        return self.__encode(subject, _ACCESS, expire)
 
     def create_refresh_token(self, subject: str) -> str:
         expire = add_days(now_utc(), CFG_TOKEN["REFRESH_TOKEN_EXPIRE_DAYS"])
-        return jwt.encode({"sub": subject, "exp": expire, "type": "refresh"}, SECRET_KEY, algorithm=ALGORITHM)
+        return self.__encode(subject, _REFRESH, expire)
 
-    def decode_token(self, token: str) -> dict:
-        return jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    def decode_access_token(self, token: str) -> str:
+        return self.__decode(token, _ACCESS)
+
+    def decode_refresh_token(self, token: str) -> str:
+        return self.__decode(token, _REFRESH)
+
+    async def __run(self, func, *args):
+        return await asyncio.get_running_loop().run_in_executor(self.__executor, func, *args)
+
+    @staticmethod
+    def __encode(subject: str, token_type: str, expire: datetime) -> str:
+        payload = {"sub": subject, "type": token_type, "exp": expire}
+        return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+    @staticmethod
+    def __decode(token: str, expected_type: str) -> str:
+        try:
+            payload = jwt.decode(
+                token, SECRET_KEY, algorithms=[ALGORITHM],
+                options={"require": ["sub", "exp"]},
+            )
+        except jwt.InvalidTokenError:
+            raise UnauthorizedError("Invalid token") from None
+        if payload.get("type") != expected_type:
+            raise UnauthorizedError("Invalid token")
+        return payload["sub"]

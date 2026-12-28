@@ -30,7 +30,7 @@ class Logger(metaclass=Singleton):
     
         # 2. File Handler (tạo file log theo từng ngày, tự động xoay file lúc 00:00)
         if to_file:
-            log_path = Path(resource(log_dir)) / "weldbot_{time:YYYY_MM_DD}.log"
+            log_path = Path(resource(log_dir)) / "app_{time:YYYY_MM_DD}.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
 
             self.__logger.add(
@@ -43,20 +43,21 @@ class Logger(metaclass=Singleton):
                 encoding="utf-8",
                 enqueue=True,
             )
+
     def get_loguru(self):
         return self.__logger
 
     def debug(self, message: str):
-        self.__logger.debug(message)
+        self.__logger.opt(depth=1).debug(message)
 
     def info(self, message: str):
-        self.__logger.info(message)
+        self.__logger.opt(depth=1).info(message)
 
     def warning(self, message: str):
-        self.__logger.warning(message)
+        self.__logger.opt(depth=1).warning(message)
 
     def error(self, message: str):
-        self.__logger.error(message)
+        self.__logger.opt(depth=1).error(message)
 
     def critical(self, message: str):
-        self.__logger.critical(message)
+        self.__logger.opt(depth=1).critical(message)

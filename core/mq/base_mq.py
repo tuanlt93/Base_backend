@@ -1,22 +1,22 @@
 from abc import abstractmethod
-from typing import Callable
-from ..safecore.base_metaclass import SingletonABCMeta
+from typing import Awaitable, Callable
 
-class BaseMQ(metaclass = SingletonABCMeta):
+from utils.pattern import SingletonABCMeta
+
+MessageHandler = Callable[[str], Awaitable[None]]
+
+
+class BaseMQ(metaclass=SingletonABCMeta):
 
     @abstractmethod
     async def connect(self) -> None: ...
-    
+
     @abstractmethod
     async def disconnect(self) -> None: ...
 
     @abstractmethod
-    def get_connection(self) -> bool: ...
+    async def publish(self, topic: str, message: str) -> None: ...
 
     @abstractmethod
-    async def publisher(self, topic: str, message: str):
-        pass
-
-    @abstractmethod
-    async def subscriber(self, topic: str, func: Callable):
-        pass
+    async def subscribe(self, topic: str, callback: MessageHandler) -> None:
+        """Chạy mãi cho tới khi bị cancel, nên cần chạy bằng BackgroundTasks."""

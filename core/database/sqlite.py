@@ -1,58 +1,47 @@
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
-from sqlalchemy.orm import declarative_base
-from .base_db import BaseDB
+from typing import AsyncIterator
+
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+
 from config import DATABASE_URL
+from db_models.base import Base
+from .base_db import BaseDB
+
+_CREATE_ATTEMPTS = 5
 
 
 class SqliteDB(BaseDB):
-    def __init__(self):
+    def __init__(self) -> None:
         self.__engine = create_async_engine(
             DATABASE_URL,
-            echo = False,
-            future = True,
-            connect_args = {"check_same_thread": False},
+            connect_args={"check_same_thread": False},
         )
+        self.__session_factory = async_sessionmaker(self.__engine, expire_on_commit=False)
 
-        # Tạo SessionFactory
-        self.__sessionLocal = async_sessionmaker(
-            bind = self.__engine,
-            expire_on_commit = False
-        )
+    async def start_db(self) -> None:
+        # Nhiều worker cùng khởi động có thể tạo trùng một bảng: thử lại thì
+        # create_all sẽ bỏ qua các bảng đã có.
+        for attempt in range(1, _CREATE_ATTEMPTS + 1):
+            try:
+                async with self.__engine.begin() as conn:
+                    await conn.run_sync(Base.metadata.create_all)
+                return
+            except OperationalError:
+                if attempt == _CREATE_ATTEMPTS:
+                    raise
 
-        self.__base = declarative_base()
-
-
-    @property
-    def Base(self):
-        return self.__base
-
-    # ----------------------------
-    # DB Init
-    # ----------------------------
-    async def start_db(self):
-        async with self.__engine.begin() as conn:
-            await conn.run_sync(self.__base.metadata.create_all)
-
-    async def stop_db(self):
+    async def stop_db(self) -> None:
         await self.__engine.dispose()
 
-    # ----------------------------
-    # FastAPI dependency (async generator)
-    # ----------------------------
-    async def get_write_session(self):
-        """Generator trả về session để ghi."""
-        async with self.__sessionLocal() as session:
+    def session(self) -> AsyncSession:
+        return self.__session_factory()
+
+    # SQLite chỉ có một file nên đọc và ghi dùng chung engine. Khi chuyển sang
+    # DB có replica, chỉ cần trỏ get_read_session sang engine của replica.
+    async def get_write_session(self) -> AsyncIterator[AsyncSession]:
+        async with self.session() as session:
             yield session
 
-    async def get_read_session(self):
-        """Generator trả về session để đọc."""
-        async with self.__sessionLocal() as session:
+    async def get_read_session(self) -> AsyncIterator[AsyncSession]:
+        async with self.session() as session:
             yield session
-
-
-    # ----------------------------
-    # Helper dùng ngoài FastAPI (test script)
-    # ----------------------------
-    async def get_session(self) -> AsyncSession:
-        """LẤY SESSION THẬT (không phải generator)."""
-        return self.__sessionLocal()

@@ -8,8 +8,15 @@ from loguru import logger
 from utils.paths import resource
 from utils.pattern import Singleton
 
+class LogLevel:
+    DEBUG   = "DEBUG"
+    INFO    = "INFO"
+    WARNING = "WARNING"
+    ERROR   = "ERROR"
+    CRITICAL = "CRITICAL"
+
 class Logger(metaclass=Singleton):
-    def __init__(self, log_level: str = "DEBUG", to_screen: bool = True, to_file: bool = True, log_dir: str = "logs"):
+    def __init__(self, log_level: str = LogLevel.DEBUG, to_screen: bool = True, to_file: bool = True, log_dir: str = "logs"):
         self.__logger = logger
         # Xoá cấu hình mặc định của loguru
         self.__logger.remove()

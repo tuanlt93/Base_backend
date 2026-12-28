@@ -8,9 +8,9 @@ from core import bg_tasks, cache, db
 from core.exceptions import register_exception_handlers
 from routers import api_router
 from services.bootstrap import seed_defaults
-from utils.logger import Logger
+from utils.logger import LogLevel, Logger
 
-Logger(log_level="WARNING", to_screen=True, to_file=False)
+Logger(log_level=LogLevel.INFO, to_screen=True, to_file=False)
 
 
 @asynccontextmanager

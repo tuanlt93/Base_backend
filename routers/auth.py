@@ -4,7 +4,10 @@ from routers.deps import ReadSession
 from schemas.auth import LoginRequest, RefreshRequest, TokenLogin, TokenRefresh
 from services import auth as auth_service
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+router = APIRouter(
+    prefix="/auth", 
+    tags=["auth"]
+)
 
 
 @router.post("/login")

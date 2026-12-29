@@ -29,8 +29,28 @@ uvicorn main:app --reload    # khi phát triển
 python main.py               # chạy thật, theo CFG_SERVER trong config.yaml
 ```
 
-Muốn có tài khoản manufacturer đầu tiên thì đặt `DEFAULT_ADMIN_EMAIL` và
-`DEFAULT_ADMIN_PASSWORD` trong `.env`.
+Trên Windows chỉ chạy 1 worker: uvicorn nhiều worker trên Windows làm một số request bị
+treo. Muốn chạy nhiều worker thì dùng Linux hoặc Docker.
+
+## Tài khoản và phân quyền
+
+`manufacturer → admin → user`: mỗi cấp chỉ tạo tài khoản và thu hồi token của cấp dưới.
+
+Chỉ có một tài khoản manufacturer, khai báo trong `services/bootstrap.py`. Mỗi lần khởi
+động, DB được đưa về đúng tài khoản và mật khẩu trong code, các manufacturer khác bị khóa.
+
+## Thu hồi token
+
+| API | Tác dụng |
+|---|---|
+| `POST /auth/logout` | Thu hồi token của lần đăng nhập hiện tại |
+| `POST /auth/logout-all` | Thu hồi token của mình trên mọi thiết bị |
+| `POST /users/{id}/revoke-tokens` | Thu hồi mọi token của một user cấp dưới |
+
+## Giới hạn request
+
+Token bucket lưu trong Redis, dùng chung cho mọi worker, chỉnh ở `CFG_RATE_LIMIT`. Tính
+theo user, hoặc theo IP nếu chưa đăng nhập. Hết token thì trả 429 kèm `Retry-After`.
 
 ## Message queue
 

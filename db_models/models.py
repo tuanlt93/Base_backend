@@ -12,6 +12,18 @@ class Role(Base):
     name = Column(String, unique=True, index=True)
 
 
+class LoginSession(Base):
+    """
+    Mỗi lần đăng nhập là một dòng, id nằm trong token (claim "sid").
+    Xóa dòng là thu hồi cả access token và refresh token của lần đăng nhập đó.
+    """
+    __tablename__ = "login_sessions"
+
+    id = Column(String, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), index=True, nullable=False)
+    expires_at = Column(Integer, nullable=False)  # Unix timestamp, giây
+
+
 class User(Base):
     __tablename__ = "users"
 

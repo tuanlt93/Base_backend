@@ -9,3 +9,9 @@ test*
 **tests
 **test
 .env
+
+# Database: không bao giờ đưa lên git
+*.db
+*.db-*
+*.sqlite
+*.sqlite3

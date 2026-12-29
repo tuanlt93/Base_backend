@@ -15,3 +15,6 @@ test*
 *.db-*
 *.sqlite
 *.sqlite3
+
+# Script chạy tay, chỉ giữ ở máy
+/tool/

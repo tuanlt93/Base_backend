@@ -7,7 +7,7 @@ from core.cache.redis_cache import RedisCache
 from core.exceptions import TooManyRequestsError
 from utils.logger import Logger
 
-# Chạy trọn vẹn trong Redis nên nhiều worker cùng trừ một xô vẫn đúng, và dùng
+# Chạy trọn vẹn trong Redis nên nhiều container cùng trừ một xô vẫn đúng, và dùng
 # giờ của Redis nên không phụ thuộc đồng hồ từng máy.
 # Trả về 0 nếu còn token, ngược lại là số ms cần chờ để có token tiếp theo.
 _TAKE_TOKEN = """

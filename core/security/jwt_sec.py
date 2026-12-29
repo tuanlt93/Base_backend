@@ -1,12 +1,11 @@
 import asyncio
-import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
 import jwt
 from passlib.context import CryptContext
 
-from config import ALGORITHM, CFG_TOKEN, SECRET_KEY
+from config import ALGORITHM, CFG_SECURITY, CFG_TOKEN, SECRET_KEY
 from core.exceptions import UnauthorizedError
 from utils.time import add_days, add_minutes, now_utc
 from .base_security import BaseSecurity, TokenData
@@ -18,11 +17,12 @@ _REFRESH = "refresh"
 class JWTSecurity(BaseSecurity):
 
     def __init__(self) -> None:
-        self.__pwd = CryptContext(schemes=["bcrypt"], deprecated="auto")
+        # User dùng bcrypt; tài khoản manufacturer dùng mã SHA-256 trong config/manufacturer.py
+        self.__pwd = CryptContext(schemes=["bcrypt", "pbkdf2_sha256"])
         # bcrypt tốn CPU: chạy ở pool riêng để không chặn event loop, và giới hạn
         # số luồng để các request khác vẫn còn CPU.
         self.__executor = ThreadPoolExecutor(
-            max_workers=max(1, (os.cpu_count() or 2) // 2),
+            max_workers=CFG_SECURITY["bcrypt_threads"],
             thread_name_prefix="bcrypt",
         )
 

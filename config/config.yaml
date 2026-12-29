@@ -2,6 +2,10 @@ CFG_TOKEN:
   ACCESS_TOKEN_EXPIRE_MINUTES: 60
   REFRESH_TOKEN_EXPIRE_DAYS: 7
 
+CFG_SECURITY:
+  # Số mật khẩu băm cùng lúc trong 1 process. Nên đặt bằng số CPU cấp cho container.
+  bcrypt_threads: 2
+
 # Mỗi user (hoặc mỗi IP khi chưa đăng nhập) có một xô token lưu trong Redis.
 # Mỗi API dùng 1 token, hết token thì trả 429.
 CFG_RATE_LIMIT:
@@ -24,5 +28,4 @@ CFG_SOCKET:
 CFG_SERVER:
   host: 0.0.0.0
   port: 8000
-  workers: 2  # chỉ có tác dụng trên Linux, Windows luôn chạy 1 worker
   log_level: warning

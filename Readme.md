@@ -13,6 +13,7 @@ crud/           Câu truy vấn DB
 db_models/      Bảng SQLAlchemy
 schemas/        Dữ liệu vào/ra (Pydantic), RoleId
 core/           Hạ tầng: cache, database, mq, security, tasks, exceptions
+tool/           Script tạo SECRET_KEY, mật khẩu manufacturer (chỉ có ở máy quản lý, không lên git)
 utils/          Tiện ích không phụ thuộc nghiệp vụ
 ```
 
@@ -25,19 +26,21 @@ lớp trong `core/exceptions.py`, việc đổi sang HTTP response nằm ở m�
 pip install -r requirements.txt
 cp config/.env.example config/.env
 
-uvicorn main:app --reload    # khi phát triển
-python main.py               # chạy thật, theo CFG_SERVER trong config.yaml
+# đặt SECRET_KEY trong config/.env: python -c "import secrets; print(secrets.token_hex(32))"
+python main.py                       # dùng cho cả dev và chạy thật
 ```
 
-Trên Windows chỉ chạy 1 worker: uvicorn nhiều worker trên Windows làm một số request bị
-treo. Muốn chạy nhiều worker thì dùng Linux hoặc Docker.
+App luôn chạy đúng 1 process, host và port lấy từ `CFG_SERVER`. Cần chịu tải hơn thì chạy
+thêm container, mỗi container 1 process, dùng chung Redis và DB. SQLite không dùng chung
+được giữa các container, nên phải chuyển sang DB server (ví dụ PostgreSQL) trước.
 
 ## Tài khoản và phân quyền
 
 `manufacturer → admin → user`: mỗi cấp chỉ tạo tài khoản và thu hồi token của cấp dưới.
 
-Chỉ có một tài khoản manufacturer, khai báo trong `services/bootstrap.py`. Mỗi lần khởi
+Chỉ có một tài khoản manufacturer, khai báo trong `config/manufacturer.py`. Mỗi lần khởi
 động, DB được đưa về đúng tài khoản và mật khẩu trong code, các manufacturer khác bị khóa.
+Đổi mật khẩu bằng `python tool/create_manufacturer_password.py` rồi khởi động lại app.
 
 ## Thu hồi token
 
@@ -49,7 +52,7 @@ Chỉ có một tài khoản manufacturer, khai báo trong `services/bootstrap.p
 
 ## Giới hạn request
 
-Token bucket lưu trong Redis, dùng chung cho mọi worker, chỉnh ở `CFG_RATE_LIMIT`. Tính
+Token bucket lưu trong Redis, dùng chung cho mọi container, chỉnh ở `CFG_RATE_LIMIT`. Tính
 theo user, hoặc theo IP nếu chưa đăng nhập. Hết token thì trả 429 kèm `Retry-After`.
 
 ## Message queue
@@ -64,6 +67,6 @@ async def on_msg(msg: str) -> None: ...
 bg_tasks.start_tasks({"task1": mq.subscribe("test_topic", on_msg)})
 ```
 
-- `RedisMQ` (Pub/Sub): mọi worker đều nhận mỗi tin, offline thì mất tin.
-- `RedisStream`: mỗi tin do một worker xử lý, lỗi thì được giao lại.
+- `RedisMQ` (Pub/Sub): mọi container đều nhận mỗi tin, offline thì mất tin.
+- `RedisStream`: mỗi tin do một container xử lý, lỗi thì được giao lại.
 - `KafkaMQ`, `MQTTMQ`: cần cài thêm thư viện, xem docstring.

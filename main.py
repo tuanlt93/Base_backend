@@ -1,4 +1,3 @@
-import sys
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -33,14 +32,6 @@ register_exception_handlers(app)
 app.include_router(api_router)
 
 
-def run() -> None:
-    server = dict(CFG_SERVER)
-    if sys.platform == "win32" and server.get("workers", 1) > 1:
-        # Trên Windows, nhiều worker dùng chung một cổng làm một số request bị treo
-        Logger().warning("Windows: running with 1 worker instead of the configured number")
-        server["workers"] = 1
-    uvicorn.run("main:app", **server)
-
-
 if __name__ == "__main__":
-    run()
+    # Luôn chỉ 1 process. Cần chịu tải hơn thì chạy thêm container.
+    uvicorn.run(app, **CFG_SERVER, workers=1)

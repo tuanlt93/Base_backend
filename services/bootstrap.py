@@ -1,20 +1,14 @@
-"""Dữ liệu mặc định. Chạy lại nhiều lần, hoặc từ nhiều worker cùng lúc, đều an toàn."""
+"""Dữ liệu mặc định. Chạy lại nhiều lần, hoặc từ nhiều container cùng lúc, đều an toàn."""
 from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 
+from config.manufacturer import MANUFACTURER_ACCOUNT, MANUFACTURER_PASSWORD_HASH
 from core import db
 from crud.role import get_role_ids
 from crud.user import get_user_by_email
 from db_models.models import Role, User
 from schemas.role import RoleId
 from utils.logger import Logger
-
-# Tài khoản manufacturer duy nhất. Mỗi lần khởi động, DB được đưa về đúng giá trị ở đây,
-# nên chỉ đổi được tài khoản hoặc mật khẩu bằng cách sửa code.
-# Chỉ lưu hash để người đọc được code không biết mật khẩu. Tạo hash cho mật khẩu mới:
-#   python -c "import bcrypt, getpass; print(bcrypt.hashpw(getpass.getpass().encode(), bcrypt.gensalt()).decode())"
-MANUFACTURER_ACCOUNT = "dev@2026"
-MANUFACTURER_PASSWORD_HASH = "$2b$12$SAvIR9EU9ZhxdoCG/des6eCGB5mCPXz3tjTVhHd22LKfeypfYBQZ6"
 
 
 async def seed_defaults() -> None:
@@ -31,6 +25,7 @@ async def _seed_roles() -> None:
 
 
 async def _seed_manufacturer() -> None:
+    """Đưa DB về đúng tài khoản trong config/manufacturer.py, và chỉ để một manufacturer hoạt động."""
     expected = {
         "hashed_password": MANUFACTURER_PASSWORD_HASH,
         "role_id": RoleId.MANUFACTURER,
@@ -67,4 +62,4 @@ async def _insert(row: Role | User) -> None:
         try:
             await session.commit()
         except IntegrityError:
-            pass  # worker khác đã thêm trước
+            pass  # container khác đã thêm trước

@@ -19,7 +19,7 @@ class SqliteDB(BaseDB):
         self.__session_factory = async_sessionmaker(self.__engine, expire_on_commit=False)
 
     async def start_db(self) -> None:
-        # Nhiều worker cùng khởi động có thể tạo trùng một bảng: thử lại thì
+        # Nhiều process cùng khởi động có thể tạo trùng một bảng: thử lại thì
         # create_all sẽ bỏ qua các bảng đã có.
         for attempt in range(1, _CREATE_ATTEMPTS + 1):
             try:
